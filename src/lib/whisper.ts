@@ -6,34 +6,57 @@ import {
     installWhisperCpp,
     toCaptions,
     transcribe,
+    type Language,
+    type WhisperModel,
 } from '@remotion/install-whisper-cpp';
+import type { CaptionLanguage } from '@/types';
 
 const WHISPER_CPP_VERSION = process.env.WHISPER_CPP_VERSION ?? '1.5.5';
-const WHISPER_MODEL = 'small.en';
 const whisperInstallDir = path.join(process.cwd(), '.whisper');
 
-let whisperReadyPromise: Promise<void> | null = null;
+// English-only audio can use the lighter `.en` model; anything else (Hindi /
+// Hinglish / auto-detect) needs a multilingual model. Override via env if you
+// want higher accuracy at the cost of speed (e.g. `medium`).
+const ENGLISH_MODEL = (process.env.WHISPER_MODEL_EN ?? 'small.en') as WhisperModel;
+const MULTILINGUAL_MODEL = (process.env.WHISPER_MODEL_MULTI ?? 'small') as WhisperModel;
 
-const ensureWhisperReady = () => {
-    if (!whisperReadyPromise) {
-        whisperReadyPromise = (async () => {
-            await installWhisperCpp({
-                version: WHISPER_CPP_VERSION,
-                to: whisperInstallDir,
-            });
+// whisper.cpp language codes: 'en', 'hi', or 'auto' to detect.
+const toWhisperLanguage = (language: CaptionLanguage): Language =>
+    (language === 'auto' ? 'auto' : language) as Language;
 
-            await downloadWhisperModel({
-                model: WHISPER_MODEL,
-                folder: whisperInstallDir,
-            });
-        })();
+const modelForLanguage = (language: CaptionLanguage): WhisperModel =>
+    language === 'en' ? ENGLISH_MODEL : MULTILINGUAL_MODEL;
+
+// Install whisper.cpp once, and download each model at most once.
+let installPromise: Promise<unknown> | null = null;
+const modelPromises = new Map<WhisperModel, Promise<void>>();
+
+const ensureWhisperReady = (model: WhisperModel) => {
+    const install =
+        installPromise ??
+        (installPromise = installWhisperCpp({
+            version: WHISPER_CPP_VERSION,
+            to: whisperInstallDir,
+        }));
+
+    if (!modelPromises.has(model)) {
+        modelPromises.set(
+            model,
+            install.then(() =>
+                downloadWhisperModel({ model, folder: whisperInstallDir }).then(() => undefined),
+            ),
+        );
     }
 
-    return whisperReadyPromise;
+    return modelPromises.get(model)!;
 };
 
-export const transcribeAudioBufferToSrt = async (buffer: Buffer) => {
-    await ensureWhisperReady();
+export const transcribeAudioBufferToSrt = async (
+    buffer: Buffer,
+    language: CaptionLanguage = 'en',
+): Promise<string> => {
+    const model = modelForLanguage(language);
+    await ensureWhisperReady(model);
 
     const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'quill-whisper-'));
     const audioPath = path.join(tmpDir, 'input.wav');
@@ -42,11 +65,12 @@ export const transcribeAudioBufferToSrt = async (buffer: Buffer) => {
 
     try {
         const whisperOutput = await transcribe({
-            model: WHISPER_MODEL,
+            model,
             whisperPath: whisperInstallDir,
             whisperCppVersion: WHISPER_CPP_VERSION,
             inputPath: audioPath,
             tokenLevelTimestamps: true,
+            language: toWhisperLanguage(language),
         });
 
         const normalizedTranscription = Array.isArray(whisperOutput.transcription)
@@ -67,7 +91,6 @@ export const transcribeAudioBufferToSrt = async (buffer: Buffer) => {
         const { captions } = toCaptions({
             whisperCppOutput: {
                 ...whisperOutput,
-                // Use 'any' for the type to avoid the unknown type error if 'TranscriptionItemWithTimestamp' is not defined
                 transcription: normalizedTranscription as any,
             },
         });
@@ -101,4 +124,3 @@ const captionsToSrt = (captions: CaptionChunk[]) =>
             return `${index + 1}\n${start} --> ${end}\n${safeText}\n`;
         })
         .join('\n');
-

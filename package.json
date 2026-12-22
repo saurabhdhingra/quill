@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint"
   },
@@ -15,7 +15,6 @@
     "@google-cloud/storage": "^7.17.3",
     "@remotion/captions": "4.0.377",
     "@remotion/cli": "4.0.377",
-    "@remotion/compositor-linux-x64-musl": "4.0.377",
     "@remotion/install-whisper-cpp": "4.0.377",
     "@remotion/lambda": "4.0.377",
     "@remotion/media-utils": "4.0.377",

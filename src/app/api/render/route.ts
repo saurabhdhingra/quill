@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto'; // Keeping for unique IDs
 import { srtToCaptionPages } from '@/lib/captions';
+import { isCaptionPosition, type CaptionPosition } from '@/types';
 
 // Required for Remotion Lambda and S3 operations
 import { renderMediaOnLambda, getRenderProgress, AwsRegion } from '@remotion/lambda/client';
@@ -89,6 +90,9 @@ export async function POST(request: Request) {
         const widthOverride = parsePositiveNumber(formData.get('width'));
         const heightOverride = parsePositiveNumber(formData.get('height'));
 
+        const rawPosition = formData.get('position');
+        const position: CaptionPosition = isCaptionPosition(rawPosition) ? rawPosition : 'bottom';
+
         // 2. Prepare data and upload video to S3
         const { pages } = srtToCaptionPages(srt);
         const renderId = randomUUID();
@@ -110,6 +114,7 @@ export async function POST(request: Request) {
         const customProps = {
             staticSrc: videoS3Url, // The URL must be passed to the Remotion component
             pages: pages,          // Prop name must match component prop (pages)
+            position: position,    // Where captions sit vertically over the video
         };
 
         // 4. Start the rendering job on AWS Lambda

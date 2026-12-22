@@ -1,14 +1,10 @@
 const nextConfig = {
-  // 1. TURBOPACK/CLIENT-SIDE FIX
-  experimental: {
-    appDir: true,
-    serverComponentsExternalPackages: ["@remotion/ffmpeg", "@ffmpeg/ffmpeg", "@ffmpeg/util"],
-    // Explicitly disabling Turbopack in development to ensure Webpack is used for Remotion's custom bundling needs.
-    isRSC: false, 
-  },
-  
-  // 2. SERVER-SIDE EXTERNALIZATION FIX (Prevents bundling Node-native code used by Remotion Lambda)
-  webpack: (config, { isServer }) => {
+  // Keep heavy native/ffmpeg packages out of the server bundle (Next 16 moved
+  // this out of `experimental.serverComponentsExternalPackages`).
+  serverExternalPackages: ["@remotion/ffmpeg", "@ffmpeg/ffmpeg", "@ffmpeg/util"],
+
+  // SERVER-SIDE EXTERNALIZATION (prevents bundling Node-native code used by Remotion Lambda).
+  webpack: (config: any, { isServer }: { isServer: boolean }) => {
     // Only apply externalization logic during server-side compilation
     if (isServer) {
       // Ensure the externals array is initialized

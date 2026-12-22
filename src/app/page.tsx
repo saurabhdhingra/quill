@@ -8,7 +8,14 @@ import { clsx } from 'clsx';
 // CORRECTED IMPORTS: Switched from fragile relative paths (../../) to Next.js path aliases (@/lib)
 import { extractWavFromVideo } from '@/lib/client/ffmpeg';
 import { srtToCaptionPages } from '@/lib/captions';
-import type { TikTokCaptionPages, TranscriptionResponse } from '@/types';
+import {
+  CAPTION_LANGUAGES,
+  CAPTION_POSITIONS,
+  type CaptionLanguage,
+  type CaptionPosition,
+  type TikTokCaptionPages,
+  type TranscriptionResponse,
+} from '@/types';
 
 const fontStyles = {
   playfair: { fontFamily: '"Playfair Display", serif' },
@@ -53,6 +60,8 @@ export default function Home() {
   const [srtContent, setSrtContent] = useState<string | null>(null); 
   const [durationInFrames, setDurationInFrames] = useState(FPS * 60);
   const [error, setError] = useState<string | null>(null);
+  const [language, setLanguage] = useState<CaptionLanguage>('en');
+  const [position, setPosition] = useState<CaptionPosition>('bottom');
 
   const updatePreviewUrl = useCallback((nextUrl: string | null) => {
     setPreviewUrl((prev) => {
@@ -88,7 +97,8 @@ export default function Home() {
       formData.append('fps', String(FPS));
       formData.append('width', String(WIDTH));
       formData.append('height', String(HEIGHT));
-      
+      formData.append('position', position);
+
       const response = await fetch('/api/render', {
         method: 'POST',
         body: formData,
@@ -109,7 +119,7 @@ export default function Home() {
       updateRenderedUrl(finalUrl);
       setState('READY');
     },
-    [updateRenderedUrl],
+    [updateRenderedUrl, position],
   );
 
   const processFile = useCallback(
@@ -143,6 +153,7 @@ export default function Home() {
 
         const formData = new FormData();
         formData.append('audio', audioFile);
+        formData.append('language', language);
 
         const transcriptionResponse = await fetch('/api/transcribe', {
           method: 'POST',
@@ -175,7 +186,7 @@ export default function Home() {
         setSrtContent(null); 
       }
     },
-    [renderFinalVideo, updatePreviewUrl, updateRenderedUrl],
+    [language, renderFinalVideo, updatePreviewUrl, updateRenderedUrl],
   );
 
   const onDrop = useCallback(
@@ -304,6 +315,39 @@ export default function Home() {
                   </div>
                 )}
               </div>
+
+              {state === 'IDLE' && (
+                <div className="mt-6 w-full max-w-lg grid grid-cols-2 gap-4">
+                  <label className="flex flex-col gap-1.5 text-left">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Language
+                    </span>
+                    <select
+                      value={language}
+                      onChange={(e) => setLanguage(e.target.value as CaptionLanguage)}
+                      className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm outline-none transition-colors hover:border-purple-300 focus:border-purple-500"
+                    >
+                      {CAPTION_LANGUAGES.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1.5 text-left">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Caption position
+                    </span>
+                    <select
+                      value={position}
+                      onChange={(e) => setPosition(e.target.value as CaptionPosition)}
+                      className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm outline-none transition-colors hover:border-purple-300 focus:border-purple-500"
+                    >
+                      {CAPTION_POSITIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
 
               {error && (
                 <div className="mt-6 p-4 bg-red-50 text-red-600 rounded-xl text-sm font-medium">

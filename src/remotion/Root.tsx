@@ -19,6 +19,7 @@ export const RemotionRoot: React.FC = () => (
       defaultProps={{
         staticSrc: '',
         pages: [],
+        position: 'bottom',
         useStaticFile: false,
       }}
     />
